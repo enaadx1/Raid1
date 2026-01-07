@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>اختبار كلمات تفاعلي</title>
+  <style>
+    body{margin:0;font-family:Tahoma,Arial,sans-serif;background:#fff;color:#111}
+    .wrap{max-width:980px;margin:0 auto;padding:16px}
+    .top{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between;border:2px solid #000;padding:12px;border-radius:12px}
+    .badge{border:2px solid #000;border-radius:12px;padding:10px 12px;font-size:16px;font-weight:700;background:#fff;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .big{font-size:22px;font-weight:900}
+    .panel{margin-top:14px;border:2px solid #000;border-radius:12px;padding:14px}
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+    button{font-family:inherit;cursor:pointer;border:2px solid #000;background:#fff;padding:10px 12px;border-radius:10px;font-size:18px;font-weight:900}
+    button:disabled{opacity:.5;cursor:not-allowed}
+    .choices{margin-top:14px;display:grid;grid-template-columns:repeat(1,1fr);gap:10px}
+    @media (min-width:720px){.choices{grid-template-columns:repeat(2,1fr)}}
+    .choiceBtn{width:100%;text-align:center;padding:14px 12px;font-size:22px;border-radius:14px}
+    .status{margin-top:10px;font-size:18px;font-weight:800;min-height:28px}
+    .good{color:#0a7a0a}
+    .bad{color:#b00020}
+    .stars{font-size:22px;letter-spacing:2px}
+    .face{font-size:28px}
+    .muted{opacity:.85;font-weight:700}
+    .start{margin-top:14px;border:2px solid #000;border-radius:12px;padding:16px;display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+    input{font-family:inherit;font-size:18px;font-weight:800;padding:12px;border:2px solid #000;border-radius:10px;width:min(420px,100%);box-sizing:border-box;}
+    .hidden{display:none !important;}
+    .err{margin-top:12px;border:2px solid #b00020;border-radius:12px;padding:12px;font-weight:900;color:#b00020;display:none;}
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <div id="jsError" class="err"></div>
+
+    <!-- شاشة البداية -->
+    <div id="startScreen" class="start">
+      <div class="badge" style="flex:1;justify-content:space-between;">
+        <span>اكتب اسم الطفل:</span>
+        <input id="childName" type="text" placeholder="مثال: محمد" autocomplete="off" />
+      </div>
+      <!-- ربط inline (مضمون) -->
+      <button id="startBtn" type="button" onclick="startGame()">ابدأ الاختبار ▶️</button>
+    </div>
+
+    <!-- شاشة اللعبة -->
+    <div id="gameScreen" class="hidden">
+      <div class="top">
+        <div class="badge">
+          <span>اسم الطفل:</span>
+          <span id="childNameShow" class="big">—</span>
+        </div>
+
+        <div class="badge">
+          <span>المرحلة:</span>
+          <span id="stageNum" class="big">1</span>
+          <span class="muted">/</span>
+          <span id="stageTotal" class="big">1</span>
+        </div>
+
+        <div class="badge">
+          <span>السؤال:</span>
+          <span id="qNum" class="big">1</span>
+          <span class="muted">/</span>
+          <span id="qTotal" class="big">15</span>
+        </div>
+
+        <div class="badge">
+          <span>أخطاء المرحلة:</span>
+          <span id="mistakes" class="big">0</span>
+        </div>
+
+        <div class="badge">
+          <span>التقييم:</span>
+          <span id="stars" class="stars">⭐⭐⭐</span>
+          <span id="face" class="face"></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="row">
+          <div class="badge" style="flex:1;">
+            <span>اسمع الكلمة ثم اختر الصحيح:</span>
+            <span id="currentWord" class="big" style="margin-inline-start:auto;display:none;"></span>
+          </div>
+
+          <button id="speakBtn" type="button">🔊 اسمع</button>
+          <button id="revealBtn" type="button">👁️ إظهار</button>
+          <button id="nextBtn" type="button" disabled>التالي ➜</button>
+        </div>
+
+        <div class="choices" id="choices"></div>
+        <div id="status" class="status"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* عرض أي خطأ JS داخل الصفحة */
+window.addEventListener("error", (e) => {
+  const box = document.getElementById("jsError");
+  if(!box) return;
+  box.style.display = "block";
+  box.textContent = "خطأ في JavaScript: " + (e?.message || "غير معروف");
+});
+
+/* ===== بنك الكلمات ===== */
+const WORDS = [
+  "حمد","الحمد","رب","مالك","يوم","دين","إياك","صراط","الصراط","غير",
+  "ناس","الناس","قل","أعوذ","ملك","شر","جنة",
+  "فلق","خلق","غاسق","وقب","حاسد","حسد",
+  "أحد","الصمد","كفو","نصر","فتح","قول","كفر","عبد",
+  "قريش","إيلاف","رحلة","صيف","خوف","جوع","آمن","بيت","البيت","هذا",
+  "يدع","يحض","طعم","سهو","ويل","رءا","يتيم","اليتيم",
+  "انحر","شان","أبتر","الأبتر",
+  "فيل","طير","جعل","كيد","أكل","عصف","ترم",
+  "لمزة","جمع","حسب","مال","نار","حطم","كل",
+  "حتى","زرتم","قبر","علم","عين","سوف","كلا","ترى","ثم","يقين",
+  "عصر","خسر","عمل","حق","صبر",
+  "شرح","صدر","وزر","ذكر","يسر","عسر",
+  "ضحى","ليل","قلى","سائل","السائل","نعم",
+  "قدر","ألف","شهر","روح","سلام","فجر",
+  "علق","قرأ","قلم","نجم","نهى",
+  "تين","زيت","طور","أمن","قوم",
+  "زلزل","قال","أرض","الأرض","أخرج","أثقال","خبر",
+  "عادى","صبح","نقع",
+  "قارع","هول","عهن",
+  "خير","رشد","بروج","شاهد","مشهود","قتل","وقود","فتن",
+  "طارق","ثاقب","ماء","دفق","رجع",
+  "شقت","أذن","حقت","مدت","قوت","حساب",
+  "كفل","وزن","سجل","كتاب","الكتاب",
+  "فطر","كوكب","بعثر","نفس","حضر",
+  "نبأ","فصل","جبال","برد","عذاب",
+  "نزع","غرق","سبق","أمر","حشر","سعى",
+  "عبس","ولى","أعمى","الأعمى","طهر","وجه","صحف"
+];
+
+const WORDS_PER_STAGE = 15;
+const CHOICES_TOTAL = 5;
+
+/* عناصر */
+const startScreen = document.getElementById("startScreen");
+const gameScreen  = document.getElementById("gameScreen");
+const childNameInput = document.getElementById("childName");
+const childNameShow  = document.getElementById("childNameShow");
+
+const stageNumEl = document.getElementById("stageNum");
+const stageTotalEl = document.getElementById("stageTotal");
+const qNumEl = document.getElementById("qNum");
+const qTotalEl = document.getElementById("qTotal");
+const mistakesEl = document.getElementById("mistakes");
+const starsEl = document.getElementById("stars");
+const faceEl = document.getElementById("face");
+
+const speakBtn = document.getElementById("speakBtn");
+const revealBtn = document.getElementById("revealBtn");
+const nextBtn = document.getElementById("nextBtn");
+const choicesEl = document.getElementById("choices");
+const statusEl = document.getElementById("status");
+const currentWordEl = document.getElementById("currentWord");
+
+/* أدوات */
+function shuffle(a){
+  const arr = a.slice();
+  for(let i=arr.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]]=[arr[j],arr[i]];
+  }
+  return arr;
+}
+function sampleWrongChoices(correct){
+  const pool = WORDS.filter(w => w !== correct);
+  const picked = new Set();
+  while(picked.size < CHOICES_TOTAL-1){
+    picked.add(pool[Math.floor(Math.random()*pool.length)]);
+  }
+  return Array.from(picked);
+}
+function starsForMistakes(m){
+  if(m <= 1) return {stars:3, face:""};
+  if(m <= 3) return {stars:2, face:""};
+  if(m === 4) return {stars:1, face:"😞"};
+  return {stars:0, face:"😭"};
+}
+function renderStars(n){
+  if(n===3) return "⭐⭐⭐";
+  if(n===2) return "⭐⭐";
+  if(n===1) return "⭐";
+  return "—";
+}
+
+/* الصوت */
+let selectedVoice = null;
+function loadVoices(){
+  if(!("speechSynthesis" in window)) return;
+  const voices = speechSynthesis.getVoices();
+  const arabic = voices.filter(v => (v.lang||"").toLowerCase().startsWith("ar"));
+  selectedVoice =
+    arabic.find(v => /neural|enhanced|natural/i.test(v.name)) ||
+    arabic[0] || voices[0] || null;
+}
+function speak(text){
+  if(!("speechSynthesis" in window)) return;
+  loadVoices();
+  const u = new SpeechSynthesisUtterance(text);
+  if(selectedVoice) u.voice = selectedVoice;
+  u.lang = (selectedVoice && selectedVoice.lang) ? selectedVoice.lang : "ar-SA";
+  u.rate = 0.90; u.pitch = 1.0; u.volume = 1.0;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+if("speechSynthesis" in window){
+  loadVoices();
+  speechSynthesis.onvoiceschanged = () => loadVoices();
+}
+
+/* تجهيز المراحل */
+const allWordsShuffled = shuffle(WORDS);
+const stages = [];
+for(let i=0;i<allWordsShuffled.length;i+=WORDS_PER_STAGE){
+  stages.push(allWordsShuffled.slice(i, i+WORDS_PER_STAGE));
+}
+
+/* حالة اللعبة */
+let stageIndex = 0;
+let questionIndex = 0;
+let stageMistakes = 0;
+let currentCorrect = "";
+let answered = false;
+let stageFinished = false;
+
+function setHeader(){
+  stageNumEl.textContent = String(stageIndex+1);
+  stageTotalEl.textContent = String(stages.length);
+
+  const stageWords = stages[stageIndex];
+  qTotalEl.textContent = String(stageWords.length);
+  qNumEl.textContent = String(questionIndex+1);
+
+  mistakesEl.textContent = String(stageMistakes);
+
+  const {stars, face} = starsForMistakes(stageMistakes);
+  starsEl.textContent = renderStars(stars);
+  faceEl.textContent = face || "";
+}
+
+function renderQuestion(){
+  stageFinished = false;
+  answered = false;
+  nextBtn.disabled = true;
+  nextBtn.textContent = "التالي ➜";
+  statusEl.className = "status";
+  statusEl.textContent = "";
+  currentWordEl.style.display = "none";
+  currentWordEl.textContent = "";
+
+  setHeader();
+
+  const stageWords = stages[stageIndex];
+  currentCorrect = stageWords[questionIndex];
+
+  const wrongs = sampleWrongChoices(currentCorrect);
+  const choices = shuffle([currentCorrect, ...wrongs]);
+
+  choicesEl.innerHTML = "";
+  choices.forEach(ch => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "choiceBtn";
+    btn.textContent = ch;
+    btn.style.background = "#fff";
+    btn.addEventListener("click", () => onPick(ch, btn));
+    choicesEl.appendChild(btn);
+  });
+
+  speak(currentCorrect);
+}
+
+function lockChoices(){
+  document.querySelectorAll(".choiceBtn").forEach(b => b.disabled = true);
+}
+function markCorrect(){
+  const allBtns = Array.from(document.querySelectorAll(".choiceBtn"));
+  const correctBtn = allBtns.find(b => b.textContent === currentCorrect);
+  if(correctBtn) correctBtn.style.background = "#eaffea";
+}
+
+function onPick(chosen, btn){
+  if(answered) return;
+  answered = true;
+
+  lockChoices();
+
+  if(chosen === currentCorrect){
+    btn.style.background = "#eaffea";
+    statusEl.className = "status good";
+    statusEl.textContent = "صح ✅";
+  } else {
+    stageMistakes++;
+    btn.style.background = "#ffecec";
+    markCorrect();
+    statusEl.className = "status bad";
+    statusEl.textContent = "غلط ❌";
+  }
+
+  setHeader();
+  nextBtn.disabled = false;
+
+  // 5 أخطاء: إعادة المرحلة عند ضغط التالي
+  if(stageMistakes >= 5){
+    statusEl.className = "status bad";
+    statusEl.textContent = "وصلت 5 أخطاء 😭 — اضغط (التالي) لإعادة نفس المرحلة.";
+    nextBtn.textContent = "إعادة المرحلة 🔁";
+    stageFinished = true;
+    return;
+  }
+
+  // آخر سؤال: نهاية المرحلة (تنتقل بالزر)
+  const stageWords = stages[stageIndex];
+  if(questionIndex >= stageWords.length - 1){
+    const result = starsForMistakes(stageMistakes);
+    if(result.stars === 0){
+      statusEl.className = "status bad";
+      statusEl.textContent = "5 أخطاء 😭 — اضغط (التالي) لإعادة نفس المرحلة.";
+      nextBtn.textContent = "إعادة المرحلة 🔁";
+    } else {
+      statusEl.className = "status good";
+      statusEl.textContent = `نهاية المرحلة ✅ التقييم: ${renderStars(result.stars)} ${result.face || ""}`;
+      nextBtn.textContent = "المرحلة اللي بعدها ➜";
+    }
+    stageFinished = true;
+  }
+}
+
+function resetStage(){
+  questionIndex = 0;
+  stageMistakes = 0;
+  renderQuestion();
+}
+function nextStage(){
+  stageIndex++;
+  if(stageIndex >= stages.length){
+    choicesEl.innerHTML = "";
+    speakBtn.disabled = true;
+    revealBtn.disabled = true;
+    nextBtn.disabled = true;
+    statusEl.className = "status good";
+    statusEl.textContent = "خلصت كل المراحل ✅🎉";
+    starsEl.textContent = "🏁";
+    faceEl.textContent = "🎉";
+    return;
+  }
+  resetStage();
+}
+
+speakBtn.addEventListener("click", () => speak(currentCorrect));
+revealBtn.addEventListener("click", () => {
+  if(currentWordEl.style.display === "none"){
+    currentWordEl.style.display = "inline";
+    currentWordEl.textContent = currentCorrect;
+  } else {
+    currentWordEl.style.display = "none";
+  }
+});
+
+nextBtn.addEventListener("click", () => {
+  if(!answered && !stageFinished) return;
+
+  if(stageMistakes >= 5){
+    resetStage();
+    return;
+  }
+  if(stageFinished){
+    nextStage();
+    return;
+  }
+
+  questionIndex++;
+  renderQuestion();
+});
+
+/* === بدء اللعبة (مربوط بالزر inline) === */
+window.startGame = function(){
+  const name = (childNameInput.value || "").trim();
+  childNameShow.textContent = name ? name : "بدون اسم";
+  startScreen.classList.add("hidden");
+  gameScreen.classList.remove("hidden");
+
+  stageIndex = 0;
+  questionIndex = 0;
+  stageMistakes = 0;
+  renderQuestion();
+};
+
+</script>
+</body>
+</html>
